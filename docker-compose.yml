@@ -1,0 +1,165 @@
+services:
+  db-user:
+    image: mysql:8.3
+    container_name: mysql-user
+    restart: always
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "B^r^ban1"
+      MYSQL_DATABASE: soa_shelter
+    volumes:
+      - mysql_user_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p\"B^r^ban1\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  db-animal:
+    image: mysql:8.3
+    container_name: mysql-animal
+    restart: always
+    ports:
+      - "3308:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "B^r^ban1"
+      MYSQL_DATABASE: soa_animal
+    volumes:
+      - mysql_animal_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p\"B^r^ban1\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  db-adoption:
+    image: mysql:8.3
+    container_name: mysql-adoption
+    restart: always
+    ports:
+      - "3309:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "B^r^ban1"
+      MYSQL_DATABASE: soa_adoption
+    volumes:
+      - mysql_adoption_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p\"B^r^ban1\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    restart: always
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+
+  user-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    expose:
+      - "8081"
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql-user:3306/soa_shelter?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      SPRING_DATASOURCE_USERNAME: "root"
+      SPRING_DATASOURCE_PASSWORD: "B^r^ban1"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: "update"
+
+      SPRING_RABBITMQ_HOST: "rabbitmq"
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: "guest"
+      SPRING_RABBITMQ_PASSWORD: "guest"
+    depends_on:
+      db-user:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+
+
+  animal-service:
+    container_name: animal-service
+    build:
+      context: ../SOA_Assignment_Animal_Microservice
+      dockerfile: Dockerfile
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql-animal:3306/soa_animal?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      SPRING_DATASOURCE_USERNAME: "root"
+      SPRING_DATASOURCE_PASSWORD: "B^r^ban1"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: "update"
+      SERVER_PORT: "8082"
+
+      SPRING_RABBITMQ_HOST: "rabbitmq"
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: "guest"
+      SPRING_RABBITMQ_PASSWORD: "guest"
+    depends_on:
+      db-animal:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+
+  adoption-service:
+    container_name: adoption-service
+    build:
+      context: ../SOA_Assignment_Adoption_Mictoservice
+      dockerfile: Dockerfile
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql-adoption:3306/soa_adoption?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      SPRING_DATASOURCE_USERNAME: "root"
+      SPRING_DATASOURCE_PASSWORD: "B^r^ban1"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: "update"
+      SERVER_PORT: "8083"
+
+      SPRING_RABBITMQ_HOST: "rabbitmq"
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: "guest"
+      SPRING_RABBITMQ_PASSWORD: "guest"
+    depends_on:
+      db-adoption:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+
+  frontend:
+    container_name: frontend
+    build:
+      context: ../SOA_Assignment_Frontend/soa_frontend
+      dockerfile: Dockerfile
+    expose:
+      - "80"
+    depends_on:
+      - user-service
+      - animal-service
+      - adoption-service
+
+  nginx:
+    image: nginx:latest
+    container_name: nginx
+    restart: always
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
+      - user-service
+      - animal-service
+      - adoption-service
+      - rabbitmq
+
+volumes:
+  mysql_user_data:
+  mysql_animal_data:
+  mysql_adoption_data:
